@@ -35,8 +35,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install Qt system libraries (for the offscreen UI tests)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
       - run: pip install -r desktop/requirements.txt -r desktop/requirements-dev.txt
       - run: python -m pytest -q desktop
+        env:
+          QT_QPA_PLATFORM: offscreen
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
