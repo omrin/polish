@@ -39,15 +39,18 @@ def run_edit():
 
 
 def run_qt():
-    from PySide6.QtWidgets import QApplication, QPlainTextEdit
+    from PySide6.QtWidgets import QApplication, QPlainTextEdit, QVBoxLayout, QWidget
     app = QApplication(sys.argv)
-    ed = QPlainTextEdit()
-    ed.setWindowTitle("Polish live test (Qt)")
+    top = QWidget()  # a text box inside a window, as in a real app
+    top.setWindowTitle("Polish live test (Qt)")
+    ed = QPlainTextEdit(top)
+    QVBoxLayout(top).addWidget(ed)
     ed.setPlainText("Hello from Qt.\nI wnat to go home.")
-    ed.resize(600, 300)
-    ed.move(150, 150)
-    ed.show()
-    print(int(ed.winId()), flush=True)
+    top.resize(600, 300)
+    top.move(150, 150)
+    top.show()
+    ed.setFocus()
+    print(int(top.winId()), flush=True)
     return app.exec()
 
 
