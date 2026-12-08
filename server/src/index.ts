@@ -13,6 +13,7 @@ import { authDevice } from "./routes/auth_device";
 import { authEmail } from "./routes/auth_email";
 import { authGoogle } from "./routes/auth_google";
 import { authSession } from "./routes/auth_session";
+import { check } from "./routes/check";
 import { paddle } from "./routes/paddle";
 
 const app = new Hono<AppEnv>();
@@ -52,6 +53,7 @@ app.route("/v1/auth/device", authDevice);
 app.route("/v1/auth/code", authCode);
 app.route("/v1/auth", authSession);
 app.route("/v1/analyze", analyze);
+app.route("/v1/check", check);
 app.route("/v1", account);
 app.route("/auth/google", authGoogle);
 app.route("/webhooks/paddle", paddle);

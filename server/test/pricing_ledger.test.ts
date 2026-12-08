@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { approxChecks, hold, refund, releaseStaleHolds, settle } from "../src/lib/ledger";
-import { creditsFor, estimate, STARTER_CREDITS } from "../src/lib/pricing";
+import { creditsFor, estimate, LIVE_MIN_MILLI, MILLI_PER_CREDIT, milliFor, rawCostMicro, STARTER_CREDITS } from "../src/lib/pricing";
 import { balanceOf, env, ledgerSum, makeUser } from "./helpers";
 
 describe("pricing", () => {
@@ -13,6 +13,22 @@ describe("pricing", () => {
   it("prices unknown models as the most expensive", () => {
     expect(creditsFor({ input_tokens: 600, output_tokens: 500 }, "claude-new-thing"))
       .toBe(creditsFor({ input_tokens: 600, output_tokens: 500 }, "claude-fable-5-1"));
+  });
+  it("meters live checks in milli-credits (1 milli = 10 µ$) with a 5-milli floor", () => {
+    expect(MILLI_PER_CREDIT).toBe(1000);
+    expect(LIVE_MIN_MILLI).toBe(5);
+    // Haiku 5.5, 700 in / 150 out: 70 + 75 = 145 µ$ raw; 145 * 2.5 / 10 = 36.25 -> 37 milli.
+    expect(rawCostMicro({ input_tokens: 700, output_tokens: 150 }, "claude-haiku-5-5")).toBe(145);
+    expect(milliFor({ input_tokens: 700, output_tokens: 150 }, "claude-haiku-5-5")).toBe(37);
+    // Exact multiples are not rounded up: 400 µ$ raw -> 100 milli.
+    expect(milliFor({ input_tokens: 1000, output_tokens: 600 }, "claude-haiku-5-5")).toBe(100);
+    // Floor for tiny or empty calls.
+    expect(milliFor({ input_tokens: 10, output_tokens: 1 }, "claude-haiku-5-5")).toBe(5);
+    expect(milliFor({ input_tokens: 0, output_tokens: 0 }, "claude-haiku-5-5")).toBe(5);
+    // Same markup as credits: 1000 milli is one credit's worth.
+    expect(milliFor({ input_tokens: 600, output_tokens: 500 }, "claude-opus-5-5")).toBe(3100);
+    expect(milliFor({ input_tokens: 600, output_tokens: 500 }, "claude-new-thing"))
+      .toBe(milliFor({ input_tokens: 600, output_tokens: 500 }, "claude-fable-5-1"));
   });
   it("estimates grow with text length and mode", () => {
     expect(estimate(2000, "fix", "claude-opus-5-5")).toBeGreaterThan(estimate(100, "fix", "claude-opus-5-5"));
