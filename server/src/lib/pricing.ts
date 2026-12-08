@@ -31,6 +31,15 @@ export function creditsFor(usage: { input_tokens: number; output_tokens: number 
   return Math.max(1, Math.ceil((rawCostMicro(usage, model) * MARKUP) / CREDIT_MICRO));
 }
 
+// Live checking is metered in milli-credits: 1 credit = 1000 milli, so 1 milli-credit = 10 micro-USD.
+export const MILLI_PER_CREDIT = 1000;
+export const LIVE_MIN_MILLI = 5;
+const MICRO_PER_MILLI = CREDIT_MICRO / MILLI_PER_CREDIT; // 10
+
+export function milliFor(usage: { input_tokens: number; output_tokens: number }, model: string): number {
+  return Math.max(LIVE_MIN_MILLI, Math.ceil((rawCostMicro(usage, model) * MARKUP) / MICRO_PER_MILLI));
+}
+
 /** Upper-ish estimate used for the pre-call hold. Output includes up to ~1k thinking tokens at effort low. */
 export function estimate(chars: number, mode: "fix" | "rephrase", model: string): number {
   const textTokens = Math.ceil(chars / 2);

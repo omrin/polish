@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Env } from "../env";
-import { buildSystemPrompt, buildUserMessage, PROMPT, type Mode } from "./prompt";
+import {
+  buildLiveSystemPrompt, buildLiveUserMessage, buildSystemPrompt, buildUserMessage, LIVE, PROMPT, type LiveBlock, type Mode,
+} from "./prompt";
 
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
@@ -20,11 +22,29 @@ export function buildRequest(text: string, mode: Mode, model: string, labels: st
   return req;
 }
 
-export function client(env: Env) {
+/**
+ * Live checking: short paragraphs on the fast model. Never sends `fallbacks`, `betas` or sampling params.
+ * Thinking is turned off only for models listed in live.disable_thinking_model_prefixes.
+ */
+export function buildLiveRequest(blocks: LiveBlock[], model: string, style: boolean, explanationLanguage: string) {
+  const req: Record<string, unknown> = {
+    model,
+    max_tokens: LIVE.max_tokens,
+    system: buildLiveSystemPrompt(style, explanationLanguage),
+    messages: [{ role: "user", content: buildLiveUserMessage(blocks) }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: LIVE.schema } },
+  };
+  if ((LIVE.disable_thinking_model_prefixes as string[]).some((p) => model.startsWith(p))) {
+    req.thinking = { type: "disabled" };
+  }
+  return req;
+}
+
+export function client(env: Env, timeoutSeconds: number = PROMPT.limits.timeout_seconds) {
   return new Anthropic({
     apiKey: env.ANTHROPIC_API_KEY,
     baseURL: env.ANTHROPIC_BASE_URL || undefined,
-    timeout: PROMPT.limits.timeout_seconds * 1000,
+    timeout: timeoutSeconds * 1000,
     maxRetries: 1,
     // Route through globalThis.fetch so tests can stub the upstream.
     fetch: (...a: Parameters<typeof fetch>) => globalThis.fetch(...a),
@@ -38,8 +58,8 @@ export interface ClaudeReply {
   text: string | null;
 }
 
-export async function callClaude(env: Env, req: Record<string, unknown>): Promise<ClaudeReply> {
-  const c = client(env);
+export async function callClaude(env: Env, req: Record<string, unknown>, opts: { timeoutSeconds?: number } = {}): Promise<ClaudeReply> {
+  const c = client(env, opts.timeoutSeconds);
   const resp: any = req.betas ? await c.beta.messages.create(req as any) : await c.messages.create(req as any);
   const block = (resp.content || []).find((b: any) => b.type === "text");
   return {
