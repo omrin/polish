@@ -141,3 +141,20 @@ test("revoked sign-in is detected", async () => {
   await page.locator("wa-button-host button.f").click();
   await card().getByText("Your sign-in has expired. Sign in again.").waitFor();
 });
+
+test("live checking in account mode goes through /v1/check and is metered", async () => {
+  const t = await signInByEmail("e2e-live@example.com");
+  await setStorage({ authMode: "account", serverBaseUrl: BASE, refreshToken: t.refresh_token, accessToken: t.access_token,
+    accessTokenExp: Math.floor(Date.now() / 1000) + 3600, liveEnabled: true, liveConsentAt: 1, liveScope: "all", liveSites: {} });
+  await page.reload();
+  api.liveRequests.length = 0;
+  await page.locator("#ta").fill("");
+  await page.click("#ta");
+  await page.keyboard.type("I wnat to go home now.");
+  await page.locator("wa-live-host .u").first().waitFor({ timeout: 10000 });
+  assert.equal(api.liveRequests.length, 1);
+  assert.equal(api.liveRequests[0].body.model, "claude-haiku-5-5");
+  assert.equal(api.liveRequests[0].headers["authorization"], "Bearer dev-key"); // the operator's key, from the server
+  const me = await (await fetch(BASE + "/v1/me", { headers: { authorization: `Bearer ${t.access_token}` } })).json();
+  assert.equal(me.balance_credits, 74); // one credit prepaid into the live meter, which covers ~27 checks
+});
