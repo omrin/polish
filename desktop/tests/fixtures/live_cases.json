@@ -1,0 +1,52 @@
+{
+  "_doc": "Shared by extension/tests/unit/live_core.test.js and desktop/tests/test_live_core.py. A located span is given as its text and the text before it (prefix), so JS (UTF-16) and Python (code points) can each compute offsets.",
+  "locate": [
+    {"name": "simple", "block": "I wnat to go home.", "issues": [{"before": "I ", "original": "wnat", "replacement": "want"}],
+     "expect": [{"prefix": "I ", "match": "wnat"}]},
+    {"name": "repeat resolved by before", "block": "I has it and he has it.", "issues": [{"before": "I ", "original": "has", "replacement": "have"}],
+     "expect": [{"prefix": "I ", "match": "has"}]},
+    {"name": "repeat second occurrence by before", "block": "He has it and they has it.", "issues": [{"before": "and they ", "original": "has", "replacement": "have"}],
+     "expect": [{"prefix": "He has it and they ", "match": "has"}]},
+    {"name": "repeat with wrong before falls back to reading order", "block": "teh cat and teh dog", "issues": [
+        {"before": "zzz", "original": "teh", "replacement": "the"}, {"before": "zzz", "original": "teh", "replacement": "the"}],
+     "expect": [{"prefix": "", "match": "teh"}, {"prefix": "teh cat and ", "match": "teh"}]},
+    {"name": "whole word preferred", "block": "the theme he likes", "issues": [{"before": "", "original": "he", "replacement": "she"}],
+     "expect": [{"prefix": "the theme ", "match": "he"}]},
+    {"name": "empty before means start of block", "block": "Sorry no, we haven't.", "issues": [{"before": "", "original": "Sorry", "replacement": "Sorry,"}],
+     "expect": [{"prefix": "", "match": "Sorry"}]},
+    {"name": "curly quotes and nbsp", "block": "We don\u2019t\u00a0know yet", "issues": [{"before": "We ", "original": "don't know", "replacement": "do not know"}],
+     "expect": [{"prefix": "We ", "match": "don\u2019t\u00a0know"}]},
+    {"name": "emoji before span", "block": "\ud83d\ude00 I wnat it", "issues": [{"before": "I ", "original": "wnat", "replacement": "want"}],
+     "expect": [{"prefix": "\ud83d\ude00 I ", "match": "wnat"}]},
+    {"name": "hebrew", "block": "\u05d0\u05e0\u05d9 \u05d4\u05d5\u05dc\u05db\u05ea \u05dc\u05d1\u05d9\u05ea \u05d4\u05e1\u05e4\u05e8", "issues": [{"before": "\u05d0\u05e0\u05d9 ", "original": "\u05d4\u05d5\u05dc\u05db\u05ea", "replacement": "\u05d4\u05d5\u05dc\u05da"}],
+     "expect": [{"prefix": "\u05d0\u05e0\u05d9 ", "match": "\u05d4\u05d5\u05dc\u05db\u05ea"}]},
+    {"name": "hebrew with bidi mark", "block": "\u200f\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd \u05d9\u05e7\u05e8", "issues": [{"before": "\u05e9\u05dc\u05d5\u05dd ", "original": "\u05e2\u05d5\u05dc\u05dd", "replacement": "\u05d4\u05e2\u05d5\u05dc\u05dd"}],
+     "expect": [{"prefix": "\u200f\u05e9\u05dc\u05d5\u05dd ", "match": "\u05e2\u05d5\u05dc\u05dd"}]},
+    {"name": "mixed hebrew english", "block": "\u05e7\u05d9\u05d1\u05dc\u05ea\u05d9 \u05d0\u05ea \u05d4-report \u05d0\u05ea\u05de\u05d5\u05dc", "issues": [{"before": "\u05d0\u05ea \u05d4-", "original": "report", "replacement": "\u05d3\u05d5\u05d7"}],
+     "expect": [{"prefix": "\u05e7\u05d9\u05d1\u05dc\u05ea\u05d9 \u05d0\u05ea \u05d4-", "match": "report"}]},
+    {"name": "case-insensitive fallback", "block": "Hello World again", "issues": [{"before": "", "original": "hello world", "replacement": "Hello, world"}],
+     "expect": [{"prefix": "", "match": "Hello World"}]},
+    {"name": "overlap dropped", "block": "I has a apple today", "issues": [
+        {"before": "I ", "original": "has a", "replacement": "have an"}, {"before": "has ", "original": "a apple", "replacement": "an apple"}],
+     "expect": [{"prefix": "I ", "match": "has a"}]},
+    {"name": "no-op dropped", "block": "This is fine.", "issues": [{"before": "", "original": "This", "replacement": "This"}], "expect": []},
+    {"name": "not found dropped", "block": "This is fine.", "issues": [{"before": "", "original": "missing", "replacement": "found"}], "expect": []},
+    {"name": "line break in original dropped", "block": "one two", "issues": [{"before": "", "original": "one\ntwo", "replacement": "one two"}], "expect": []}
+  ],
+  "split": [
+    {"name": "paragraphs and crlf", "text": "Hi Ben,\r\n\r\nSorry no, we haven't.\nThanks", "expect": [
+        {"prefix": "", "text": "Hi Ben,", "skip": true},
+        {"prefix": "Hi Ben,\r\n\r\n", "text": "Sorry no, we haven't.", "skip": false},
+        {"prefix": "Hi Ben,\r\n\r\nSorry no, we haven't.\n", "text": "Thanks", "skip": true}]},
+    {"name": "blank lines ignored", "text": "\n\n   \nA real sentence here.\n", "expect": [
+        {"prefix": "\n\n   \n", "text": "A real sentence here.", "skip": false}]}
+  ],
+  "split_long": {"sentence": "This sentence has exactly fifty characters in it. ", "count": 20, "max": 600,
+    "expect_chunks": 2, "expect_chunk_lengths": [600, 400]},
+  "carry": [
+    {"name": "edit before issue shifts it", "old": "I wnat it", "new": "So I wnat it", "issues": [[2, 6]], "expect": [[5, 9]]},
+    {"name": "edit after issue keeps it", "old": "I wnat it", "new": "I wnat it now", "issues": [[2, 6]], "expect": [[2, 6]]},
+    {"name": "edit inside issue drops it", "old": "I wnat it", "new": "I want it", "issues": [[2, 6]], "expect": []},
+    {"name": "two issues, edit between", "old": "teh cat and teh dog", "new": "teh cat or teh dog", "issues": [[0, 3], [12, 15]], "expect": [[0, 3], [11, 14]]}
+  ]
+}
