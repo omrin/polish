@@ -327,6 +327,14 @@ def test_probe_qt_plaintextedit(mta, source):
         a = snap.text.index("wnat")
         rects = mta(source.rects, info.handle, snap, [(a, a + 4)])[0]
         note(f"Qt probe: rects={rects}")
+        el = info.handle.el
+        note(f"Qt probe: ControlType={mta(lambda: el.CurrentControlType)} "
+             f"LocalizedControlType={mta(lambda: el.CurrentLocalizedControlType)!r} "
+             f"ClassName={mta(lambda: el.CurrentClassName)!r}")
+        if _try_focus(hwnd):
+            focused = mta(source.focused)
+            note(f"Qt probe: focused element control={focused and focused.control_type} "
+                 f"has_text={focused and focused.has_text} (live checking needs edit/document)")
         assert rects
     finally:
         proc.kill()
