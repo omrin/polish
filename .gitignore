@@ -10,3 +10,4 @@ test-results/
 server/.wrangler/
 server/.dev.vars
 .dev.vars
+.claude/

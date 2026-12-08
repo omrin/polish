@@ -27,3 +27,11 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 .panel .actions { margin-top: 10px; }
 .who { margin: 14px 0 2px; }
 .bal { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.live h2 { margin-top: 12px; }
+.sub { color: var(--muted); font-size: 14px; }
+textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: var(--bg); color: var(--fg); }
+#site-list .site { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 14px; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 16px; }
+.modal .box { background: var(--bg); color: var(--fg); max-width: 520px; border-radius: 12px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.modal .box h2 { margin-top: 0; }

@@ -163,6 +163,37 @@
     return result;
   }
 
+  /** Live check through the Polish service (fast model, metered in fractions of a credit). Returns issues. */
+  async function liveCheckViaServer(blocks, settings, deps, signal) {
+    const body = {
+      blocks: blocks.map((b) => ({ id: b.id, text: b.text })),
+      explanation_language: ["auto", "en", "he"].includes(settings.explanationLanguage) ? settings.explanationLanguage : "auto",
+      style: settings.liveStyle !== false,
+    };
+    const send = async (token) => {
+      let resp;
+      try {
+        resp = await deps.fetchImpl(`${base(settings)}/v1/check`, {
+          method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify(body), signal: signal || AbortSignal.timeout(S.live.timeout_seconds * 1000 + 5000),
+        });
+      } catch (e) {
+        if (e && e.name === "AbortError") throw fail("aborted", "Cancelled.");
+        throw fail("server");
+      }
+      let json = null;
+      try { json = await resp.json(); } catch (e) { /* non-JSON */ }
+      return { status: resp.status, ok: resp.ok, json };
+    };
+    let r = await send(await ensureAccess(settings, deps, false));
+    if (r.status === 401) r = await send(await ensureAccess(settings, deps, true));
+    if (!r.ok) throw mapError(r.status, r.json, settings);
+    const u = (r.json && r.json.usage) || {};
+    if (typeof u.balance_credits === "number") await deps.store.set({ balanceCredits: u.balance_credits });
+    const raw = JSON.stringify((r.json && r.json.result) || { issues: [] });
+    return API.parseLiveResponse(raw, blocks.map((b) => b.id));
+  }
+
   /** Current balance from the server (also confirms the sign-in still works). */
   async function fetchAccount(settings, deps) {
     const token = await ensureAccess(settings, deps, false);
@@ -200,6 +231,6 @@
     return typeof approx === "number" ? `$${usd} · ≈ ${approx} checks left` : `$${usd}`;
   }
 
-  globalThis.WA_ACCOUNT = { DEFAULT_ACCOUNT, accountAvailable, effectiveMode, MESSAGES, pkce, signIn, signOut, ensureAccess, analyzeViaServer, fetchAccount, formatBalance };
+  globalThis.WA_ACCOUNT = { DEFAULT_ACCOUNT, liveCheckViaServer, accountAvailable, effectiveMode, MESSAGES, pkce, signIn, signOut, ensureAccess, analyzeViaServer, fetchAccount, formatBalance };
   if (typeof module !== "undefined") module.exports = globalThis.WA_ACCOUNT;
 })();

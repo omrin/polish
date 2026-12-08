@@ -29,6 +29,13 @@
     maxChars: S.limits.max_chars,
     refusalFallback: true,
     apiBaseUrl: "https://api.anthropic.com",
+    // Live checking (off until the person turns it on and accepts the privacy note).
+    liveEnabled: false,
+    liveConsentAt: 0,
+    liveScope: "all", // "all" (except blocked sites) | "allowlist"
+    liveSites: {},    // host -> true/false overrides
+    liveDenylistExtra: [],
+    liveStyle: true,
   };
 
   function buildSystemPrompt(mode, labels, explanationLanguage) {
@@ -129,7 +136,78 @@
     return result;
   }
 
-  globalThis.WA_API = { WAError, MESSAGES, DEFAULT_SETTINGS, buildSystemPrompt, buildUserMessage,
+  // ------------------------------------------------------------------ live checking
+  const LIVE = S.live;
+  const LIVE_TYPES = new Set(["spelling", "grammar", "punctuation", "style"]);
+
+  function buildLiveSystemPrompt(style, explanationLanguage) {
+    const lang = S.explanation_language[explanationLanguage] || S.explanation_language.auto;
+    return LIVE.system_prompt
+      .split("{style_instruction}").join(LIVE.style_instruction[style === false ? "off" : "on"])
+      .split("{explanation_language}").join(lang)
+      .split("{max_issues}").join(String(LIVE.limits.max_issues_per_block));
+  }
+
+  const buildLiveUserMessage = (blocks) =>
+    blocks.map((b) => LIVE.block_template.split("{id}").join(String(b.id)).split("{text}").join(b.text)).join("\n");
+
+  function buildLiveRequest(blocks, settings) {
+    const model = settings.fastModel || S.fast_model;
+    const body = {
+      model,
+      max_tokens: LIVE.max_tokens,
+      system: buildLiveSystemPrompt(settings.liveStyle, settings.explanationLanguage),
+      messages: [{ role: "user", content: buildLiveUserMessage(blocks) }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: LIVE.schema } },
+    };
+    if (LIVE.disable_thinking_model_prefixes.some((p) => model.startsWith(p))) body.thinking = { type: "disabled" };
+    return body;
+  }
+
+  /** Validate the model's live answer; returns a list of issues (never throws on a bad answer). */
+  function parseLiveResponse(raw, blockIds) {
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { return []; }
+    const ids = blockIds ? new Set(blockIds) : null;
+    const list = data && Array.isArray(data.issues) ? data.issues : [];
+    return list.filter((i) => i && Number.isInteger(i.block) && (!ids || ids.has(i.block))
+      && isStr(i.before) && isStr(i.original) && isStr(i.replacement) && isStr(i.explanation) && LIVE_TYPES.has(i.type));
+  }
+
+  /** Own-key live check: straight to Anthropic with the fast model. Returns issues. */
+  async function liveCheck(blocks, settingsIn, fetchImpl, signal) {
+    const settings = Object.assign({}, DEFAULT_SETTINGS, settingsIn || {});
+    if (!settings.apiKey) throw new WAError("no_api_key");
+    const doFetch = fetchImpl || globalThis.fetch.bind(globalThis);
+    const body = buildLiveRequest(blocks, settings);
+    let resp;
+    try {
+      resp = await doFetch(`${settings.apiBaseUrl.replace(/\/$/, "")}/v1/messages`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json", "x-api-key": settings.apiKey, "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        body: JSON.stringify(body),
+        signal: signal || AbortSignal.timeout(LIVE.timeout_seconds * 1000),
+      });
+    } catch (e) {
+      if (e && e.name === "AbortError") throw new WAError("aborted", "Cancelled.");
+      throw new WAError("network");
+    }
+    let json = null;
+    try { json = await resp.json(); } catch (e) { /* handled below */ }
+    if (!resp.ok) {
+      if (resp.status === 401) throw new WAError("auth");
+      if (resp.status === 429) throw new WAError("rate_limit");
+      throw new WAError("api_error", `API error ${resp.status}`);
+    }
+    if (!json || json.stop_reason === "refusal" || json.stop_reason === "max_tokens") return [];
+    const block = (json.content || []).find((b) => b.type === "text");
+    return block ? parseLiveResponse(block.text, blocks.map((b) => b.id)) : [];
+  }
+
+  globalThis.WA_API = { buildLiveSystemPrompt, buildLiveUserMessage, buildLiveRequest, parseLiveResponse, liveCheck, WAError, MESSAGES, DEFAULT_SETTINGS, buildSystemPrompt, buildUserMessage,
     parseResponse, buildRequest, analyze, activeModel };
   if (typeof module !== "undefined") module.exports = globalThis.WA_API;
 })();

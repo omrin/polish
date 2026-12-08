@@ -109,3 +109,75 @@ $("test").addEventListener("click", async () => {
   } else status((resp && resp.error && resp.error.message) || "Failed", "err");
 });
 load();
+
+// ------------------------------------------------------------------ live checking
+const LIVE_KEYS = ["liveEnabled", "liveConsentAt", "liveScope", "liveSites", "liveDenylistExtra", "liveStyle"];
+
+async function loadLive() {
+  const s = Object.assign({}, DEFAULT_SETTINGS, await chrome.storage.local.get(LIVE_KEYS));
+  const on = !!(s.liveEnabled && s.liveConsentAt);
+  $("liveEnabled").checked = on;
+  $("live-more").hidden = !on;
+  $(s.liveScope === "allowlist" ? "scope-allow" : "scope-all").checked = true;
+  $("liveStyle").checked = s.liveStyle !== false;
+  $("liveDenylistExtra").value = (s.liveDenylistExtra || []).join("\n");
+  const list = $("site-list");
+  list.textContent = "";
+  const sites = Object.entries(s.liveSites || {});
+  if (sites.length) {
+    const h = document.createElement("p"); h.className = "sub"; h.textContent = "Your site choices:"; list.appendChild(h);
+  }
+  for (const [host, val] of sites) {
+    const row = document.createElement("div"); row.className = "site";
+    const name = document.createElement("span"); name.textContent = `${host}: ${val ? "on" : "off"}`;
+    const btn = document.createElement("button"); btn.textContent = "Forget";
+    btn.addEventListener("click", async () => {
+      const cur = (await chrome.storage.local.get("liveSites")).liveSites || {};
+      delete cur[host];
+      await chrome.storage.local.set({ liveSites: cur });
+      loadLive();
+    });
+    row.append(name, btn); list.appendChild(row);
+  }
+}
+
+async function showConsent() {
+  const s = await current();
+  $("consent-dest").textContent = s.authMode === "api_key"
+    ? "Claude (Anthropic), using your API key,"
+    : "the Polish service, which passes it to Claude (Anthropic) and doesn't store it,";
+  $("consent").hidden = false;
+  $("consent-yes").focus();
+}
+
+$("liveEnabled").addEventListener("change", async () => {
+  if ($("liveEnabled").checked) {
+    const { liveConsentAt } = await chrome.storage.local.get("liveConsentAt");
+    if (!liveConsentAt) { $("liveEnabled").checked = false; return showConsent(); }
+    await chrome.storage.local.set({ liveEnabled: true });
+  } else {
+    await chrome.storage.local.set({ liveEnabled: false });
+  }
+  loadLive();
+});
+$("consent-yes").addEventListener("click", async () => {
+  await chrome.storage.local.set({
+    liveEnabled: true, liveConsentAt: Date.now(),
+    liveScope: $("cscope-allow").checked ? "allowlist" : "all",
+  });
+  $("consent").hidden = true;
+  status("Live checking is on ✓", "ok");
+  loadLive();
+});
+$("consent-no").addEventListener("click", () => { $("consent").hidden = true; });
+$("consent").addEventListener("keydown", (e) => { if (e.key === "Escape") $("consent").hidden = true; });
+for (const id of ["scope-all", "scope-allow"]) {
+  $(id).addEventListener("change", () => chrome.storage.local.set({ liveScope: $("scope-allow").checked ? "allowlist" : "all" }));
+}
+$("liveStyle").addEventListener("change", () => chrome.storage.local.set({ liveStyle: $("liveStyle").checked }));
+$("liveDenylistExtra").addEventListener("change", () => chrome.storage.local.set({
+  liveDenylistExtra: $("liveDenylistExtra").value.split(/\s+/).map((h) => h.trim().toLowerCase()).filter(Boolean),
+}));
+
+loadLive();
+if (location.hash === "#live-consent") { $("live-section").scrollIntoView(); showConsent(); }

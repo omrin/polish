@@ -3,33 +3,10 @@
   if (globalThis.__waLoaded) return;
   globalThis.__waLoaded = true;
 
-  const TEXT_INPUT_TYPES = new Set(["", "text", "search", "email", "url"]);
+  const { editableRoot, deepActiveElement, isTextControl } = globalThis.WA_DOM;
   let lastEditable = null;
   let card = null;
   let busy = false;
-
-  function editableRoot(node) {
-    if (!node || node.nodeType !== 1) return null;
-    if (node.tagName === "TEXTAREA") return node.disabled || node.readOnly ? null : node;
-    if (node.tagName === "INPUT") {
-      const t = (node.getAttribute("type") || "").toLowerCase();
-      return TEXT_INPUT_TYPES.has(t) && !node.disabled && !node.readOnly ? node : null;
-    }
-    if (node.isContentEditable) {
-      let el = node;
-      while (el.parentElement && el.parentElement.isContentEditable) el = el.parentElement;
-      return el;
-    }
-    return null;
-  }
-
-  function deepActiveElement() {
-    let a = document.activeElement;
-    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
-    return a;
-  }
-
-  function isTextControl(el) { return el.tagName === "TEXTAREA" || el.tagName === "INPUT"; }
 
   // ---------- floating button ----------
   const btnHost = document.createElement("wa-button-host");
@@ -44,9 +21,17 @@
       button.f img { width: 22px; height: 22px; border-radius: 50%; }
       button.r { background: #fff; color: #3b8beb; font-size: 13px; }
       button:hover { filter: brightness(.92); }
+      button.b { width: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font: 700 11px/1 system-ui, Arial, sans-serif;
+        color: #fff; background: #e5484d; margin-right: 2px; }
+      button.b.style { background: #3b8beb; }
+      button.b.ok { background: #fff; color: #2e9d5b; }
+      button.b.wait, button.b.paused { background: #fff; color: #8a94a6; }
     </style>
-    <div class="w"><button class="f" title="Fix grammar & spelling (Alt+Shift+G)" aria-label="Fix grammar and spelling"><img src="${chrome.runtime.getURL("icons/icon48.png")}" alt=""></button><button class="r" title="Rephrase (Alt+Shift+R)" aria-label="Rephrase">✎</button></div>`;
+    <div class="w"><button class="b" hidden aria-live="polite"></button><button class="f" title="Fix grammar & spelling (Alt+Shift+G)" aria-label="Fix grammar and spelling"><img src="${chrome.runtime.getURL("icons/icon48.png")}" alt=""></button><button class="r" title="Rephrase (Alt+Shift+R)" aria-label="Rephrase">✎</button></div>`;
   const btnWrap = btnRoot.querySelector(".w");
+  const badge = btnRoot.querySelector(".b");
+  let badgeClick = null;
+  badge.addEventListener("click", () => badgeClick && badgeClick());
   btnRoot.querySelector(".f").addEventListener("click", () => run("fix"));
   btnRoot.querySelector(".r").addEventListener("click", () => run("rephrase"));
   // Keep focus & selection in the field when the button is pressed.
@@ -57,7 +42,7 @@
     const r = lastEditable.getBoundingClientRect();
     if (r.width < 60 || r.height < 16 || r.bottom < 0 || r.top > window.innerHeight) return hideButton();
     if (!btnHost.isConnected) (document.body || document.documentElement).appendChild(btnHost);
-    const w = 50, h = 26;
+    const w = badge.hidden ? 50 : 50 + badge.offsetWidth + 2, h = 26;
     const top = Math.min(r.bottom - h - 4, window.innerHeight - h - 4);
     btnWrap.style.top = Math.max(r.top + 2, top) + "px";
     btnWrap.style.left = Math.max(0, r.right - w - 6) + "px";
@@ -102,46 +87,8 @@
   }
 
   // ---------- applying ----------
-  function setNativeValue(el, value) {
-    const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
-  }
-
   async function applyText(target, newText) {
-    const el = target.el;
-    if (!el.isConnected) return fallbackCopy(newText);
-    if (target.kind === "control") {
-      let { start, end } = target;
-      const v = el.value;
-      if (v.slice(start, end) !== target.text) {           // the field changed meanwhile
-        const idx = v.indexOf(target.text);
-        if (idx < 0) return fallbackCopy(newText);
-        start = idx; end = idx + target.text.length;
-      }
-      el.focus();
-      el.setSelectionRange(start, end);
-      // execCommand keeps the native undo stack (Ctrl+Z) and works with React/Vue-controlled inputs.
-      let ok = false;
-      try { ok = document.execCommand("insertText", false, newText); } catch (e) { ok = false; }
-      if (!ok || el.value.slice(start, start + newText.length) !== newText) {
-        setNativeValue(el, v.slice(0, start) + newText + v.slice(end));
-        el.setSelectionRange(start, start + newText.length);
-        el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertReplacementText", data: newText }));
-      }
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
-    }
-    el.focus();
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(target.range);
-    let ok = false;
-    try { ok = document.execCommand("insertText", false, newText); } catch (e) { ok = false; }
-    if (!ok) {
-      target.range.deleteContents();
-      target.range.insertNode(document.createTextNode(newText));
-      el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertReplacementText", data: newText }));
-    }
+    if (!globalThis.WA_DOM.applyText(target, newText)) return fallbackCopy(newText);
   }
 
   async function fallbackCopy(text) {
@@ -196,5 +143,18 @@
     run(msg.mode);
   });
 
+  /** Live checking status in the floating pill: {state: "issues"|"style"|"ok"|"wait"|"paused"|null, count, title, onClick}. */
+  function setBadge(b) {
+    if (!b || !b.state) { badge.hidden = true; badgeClick = null; placeButton(); return; }
+    badge.hidden = false;
+    badge.className = `b ${b.state === "issues" ? "" : b.state}`;
+    badge.textContent = b.state === "ok" ? "✓" : b.state === "wait" ? "…" : b.state === "paused" ? "⏸" : String(b.count);
+    badge.title = b.title || "";
+    badge.setAttribute("aria-label", b.title || "");
+    badgeClick = b.onClick || null;
+    placeButton();
+  }
+
+  globalThis.WA_BUTTON = { setBadge, get field() { return lastEditable; } };
   globalThis.__waTest = { run, getTarget };
 })();

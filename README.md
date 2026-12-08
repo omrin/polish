@@ -106,6 +106,19 @@ and pastes the version you choose with **Ctrl+V**. Your clipboard is put back th
 
 The extension doesn't work in Google Docs, which doesn't use normal text fields. Use the desktop app there.
 
+### Live checking (underlines as you type)
+
+Turn it on from the extension's toolbar button or Options; the first time, Polish shows what is sent and asks for your OK.
+While it's on:
+
+- About a second after you pause, Polish checks the paragraph you changed and underlines mistakes. Red marks spelling,
+  grammar and punctuation; blue marks clearer wording. Point at an underline to see the suggestion, then click **Accept**
+  or **Dismiss**. **Alt+Shift+N** jumps to the next suggestion from the keyboard.
+- It uses the fast model and checks only changed paragraphs (up to 6 at a time, 10 checks a minute, 800 a day).
+  It skips fields over 6,000 characters and pauses when the tab is in the background.
+- It never reads password, payment-card or one-time-code fields, sign-in or payment pages, banks or password managers.
+  You can add your own sites to the block list, or check only sites you turn on.
+
 ## 4. Models and cost
 
 | Setting | Default | Notes |

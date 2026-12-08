@@ -59,6 +59,34 @@
       <label class="check"><input id="refusalFallback" type="checkbox"> If Claude declines a request, retry on a fallback model (server-side)</label>
     </section>
 
+    <section class="panel live" id="live-section">
+      <h2>Live checking</h2>
+      <p class="sub">Underlines mistakes while you type and shows a suggestion when you point at one. Uses the fast model.</p>
+      <label class="check"><input id="liveEnabled" type="checkbox"> Check as I type</label>
+      <div id="live-more">
+        <label class="check"><input type="radio" name="liveScope" id="scope-all" value="all"> On all sites except blocked ones</label>
+        <label class="check"><input type="radio" name="liveScope" id="scope-allow" value="allowlist"> Only on sites I turn on (from the toolbar button)</label>
+        <label class="check"><input id="liveStyle" type="checkbox"> Also suggest clearer wording (blue underlines)</label>
+        <label>Never check these sites (one per line)
+          <textarea id="liveDenylistExtra" rows="3" spellcheck="false" placeholder="intranet.example.org"></textarea>
+        </label>
+        <p class="sub">Always blocked: banks, payment and sign-in pages, password managers, Google Docs, and password, payment-card and one-time-code fields.</p>
+        <div id="site-list"></div>
+      </div>
+    </section>
+
+    <div class="modal" id="consent" hidden role="dialog" aria-modal="true" aria-labelledby="consent-title">
+      <div class="box">
+        <h2 id="consent-title">Turn on live checking?</h2>
+        <p>While it's on, Polish sends the text of the box you're typing in to <span id="consent-dest"></span> about a second after you pause.</p>
+        <p><b>Never sent:</b> password, payment-card and one-time-code fields; sign-in forms; blocked sites (banks, password managers); text you only read; boxes over 6,000 characters; anything while the tab is in the background.</p>
+        <p class="warn">Don't use it for patient-identifiable or other confidential text unless your organization allows it.</p>
+        <label class="check"><input type="radio" name="consentScope" id="cscope-all" value="all" checked> All sites except blocked ones</label>
+        <label class="check"><input type="radio" name="consentScope" id="cscope-allow" value="allowlist"> Only sites I turn on</label>
+        <div class="actions"><button id="consent-yes" class="primary">Turn on</button><button id="consent-no">Not now</button></div>
+      </div>
+    </div>
+
     <fieldset>
       <legend>Rephrasing styles</legend>
       <input class="label" data-i="0"><input class="label" data-i="1"><input class="label" data-i="2">
@@ -90,6 +118,7 @@
   <script src="shared.js"></script>
   <script src="api.js"></script>
   <script src="account.js"></script>
+  <script src="live_core.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
