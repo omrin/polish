@@ -116,11 +116,12 @@ def _center_x(rects):
 
 
 def test_read_rects_select_and_value_fallback(edit, win, mta, source):
-    from wa_desktop.live.ports import EDIT
+    from wa_desktop.live.ports import DOCUMENT, EDIT
     proc, hwnd = edit
     win.set_text(hwnd, TEXT)
     info = mta(source.element_from_hwnd, hwnd)
-    assert info is not None and info.control_type == EDIT and info.has_text, info
+    # UI Automation reports a multiline Win32 EDIT as a Document.
+    assert info is not None and info.control_type in (EDIT, DOCUMENT) and info.has_text, info
     assert info.pid == proc.pid and info.exe.lower().startswith("python")
     assert info.hwnd == hwnd and not info.is_password and not info.read_only
     note(f"EDIT element: exe={info.exe} value_writable={info.value_writable} rect={info.rect}")
@@ -163,11 +164,15 @@ def test_utf16_offsets_with_emoji(edit, win, mta, source):
     snap = mta(source.read, info.handle, 6000)
     t = snap.text
     from wa_core.live import utf16_offset
-    for word in ("wnat", "עכשיו"):
-        a = t.index(word)
-        assert mta(source.select, info.handle, snap, (a, a + len(word))) == word
-        assert win.get_sel(hwnd) == (utf16_offset(t, a), utf16_offset(t, a + len(word)))
-        assert mta(source.rects, info.handle, snap, [(a, a + len(word))])[0]
+    words = ("wnat", "it.", "אני", "הביתה", "עכשיו")
+    spans = [(t.index(w), t.index(w) + len(w)) for w in words]
+    rects = mta(source.rects, info.handle, snap, spans)
+    note("emoji line rects: " + ", ".join(f"{w}={r}" for w, r in zip(words, rects)))
+    for word, (a, b) in zip(words, spans):
+        assert mta(source.select, info.handle, snap, (a, b)) == word
+        assert win.get_sel(hwnd) == (utf16_offset(t, a), utf16_offset(t, b))
+    for word, r in zip(words, rects):
+        assert r, f"no rectangle for {word!r}"
 
 
 def test_over_6000_chars_uses_visible_paragraphs(edit, win, mta, source):
