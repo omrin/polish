@@ -22,6 +22,7 @@
     .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
     .switch input:disabled + span { opacity: .5; cursor: default; }
     a { color: var(--accent); }
+    [hidden] { display: none !important; }
     footer { padding: 8px 14px 12px; font-size: 12.5px; display: flex; justify-content: space-between; }
   </style>
 </head>
@@ -36,6 +37,7 @@
       <div><div>On <b id="host">this site</b></div><div class="sub" id="site-note"></div></div>
       <label class="switch"><input type="checkbox" id="site"><span></span></label>
     </div>
+    <div class="row sub" id="not-here" hidden>Polish doesn't run on this page. Open a website to turn it on or off for that site.</div>
     <div class="sub" id="usage"></div>
   </main>
   <footer><a href="#" id="options">Options</a><span class="sub">Alt+Shift+N: next suggestion</span></footer>

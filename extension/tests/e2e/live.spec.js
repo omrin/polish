@@ -211,3 +211,34 @@ test("first use asks for consent on the Options page", async () => {
   assert.equal(s.liveScope, "all");
   await opt.close();
 });
+
+test("Options: the consent box is hidden until asked for, and 'Not now' closes it", async () => {
+  const id = new URL(sw.url()).host;
+  const opt = await ctx.newPage();
+  await opt.goto(`chrome-extension://${id}/src/options.html`);
+  await opt.locator("#liveEnabled").waitFor();
+  assert.equal(await opt.locator("#consent").isVisible(), false, "no dialog on a plain visit");
+  await sw.evaluate(() => chrome.storage.local.set({ liveEnabled: false, liveConsentAt: 0 }));
+  await opt.reload();
+  await opt.locator("#liveEnabled").click(); // stays unticked until the person accepts the privacy note
+  await opt.locator("#consent").waitFor();
+  assert.match(await opt.locator("#consent-dest").textContent(), /API key|Polish service/);
+  // Radio buttons sit next to their labels (they used to be stretched across the dialog).
+  const radio = await opt.locator("#cscope-all").boundingBox();
+  assert.ok(radio.width < 30, `radio width ${radio.width}`);
+  await opt.screenshot({ path: path.join(SHOTS, "wa-options-consent.png") });
+  await opt.click("#consent-no");
+  assert.equal(await opt.locator("#consent").isVisible(), false, "Not now closes the dialog");
+  assert.equal(await opt.locator("#liveEnabled").isChecked(), false);
+  await opt.close();
+});
+
+test("Popup on a non-web page says Polish doesn't run there (no internal ids)", async () => {
+  const id = new URL(sw.url()).host;
+  const pop = await ctx.newPage();
+  await pop.goto(`chrome-extension://${id}/src/popup.html`); // the active tab is an extension page, like Options
+  await pop.locator("#not-here").waitFor();
+  assert.equal(await pop.locator("#site-row").isVisible(), false);
+  assert.doesNotMatch(await pop.locator("body").innerText(), new RegExp(id));
+  await pop.close();
+});
