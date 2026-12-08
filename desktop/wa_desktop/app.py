@@ -1,6 +1,8 @@
 """Tray application: global hotkeys -> capture selection -> Claude -> popup -> replace."""
+import datetime
 import logging
 import sys
+import time
 import webbrowser
 from pathlib import Path
 
@@ -17,15 +19,17 @@ from wa_core.token_store import TokenStore
 from . import background
 from .hotkeys import HotkeyManager
 from .keys import shortcut_label
-from .platform_adapters import IS_MAC, PynputKeyboard, PyperclipClipboard, make_focus
+from .platform_adapters import IS_MAC, IS_WIN, PynputKeyboard, PyperclipClipboard, make_focus
 from .selection import SelectionService
 from .ui.busy_indicator import BusyIndicator
+from .ui.live_consent import ask_live_consent
 from .ui.popup import SuggestionPopup
 from .ui.settings_dialog import SettingsDialog
 from .ui.signin_dialog import SignInDialog
 from .worker import AnalyzeWorker
 
 log = logging.getLogger("polish")
+DEFAULT_TOOLTIP = "Polish - Make it shine."
 
 
 def make_icon() -> QIcon:
@@ -65,13 +69,16 @@ class PolishApp:
         self.focus_handle = None
         self.from_clipboard = False
         self.signin_open = False
+        self.live = None  # LiveService while live checking runs (Windows)
 
         self.tray = QSystemTrayIcon(make_icon())
-        self.tray.setToolTip("Polish - Make it shine.")
+        self.tray.setToolTip(DEFAULT_TOOLTIP)
         self._rebuild_menu()
         self.tray.show()
 
-        self.hotkeys = HotkeyManager(self.cfg.hotkeys)
+        if IS_WIN and self.cfg.live_active:
+            self._start_live()
+        self.hotkeys = HotkeyManager(self._active_hotkeys())
         self.hotkeys.triggered.connect(self.run_mode)
         self.hotkeys.failed.connect(lambda msg: self.toast(msg, error=True))
 
@@ -102,6 +109,9 @@ class PolishApp:
         m.addAction("Check clipboard text", lambda: self.run_on_clipboard("fix"))
         m.addAction("Rephrase clipboard text", lambda: self.run_on_clipboard("rephrase"))
         m.addSeparator()
+        if IS_WIN:
+            self._add_live_menu(m)
+            m.addSeparator()
         label = "Fast mode (1 credit per check)" if acct else "Fast mode (cheaper, quicker model)"
         self.fast_action = QAction(label, m, checkable=True)
         self.fast_action.setChecked(self.cfg.use_fast_model)
@@ -117,6 +127,31 @@ class PolishApp:
         m.addSeparator()
         m.addAction("Quit", self.quit)
         return m
+
+    def _add_live_menu(self, m: QMenu):
+        self.live_action = QAction("Live checking", m, checkable=True)
+        self.live_action.setChecked(self.cfg.live_active)
+        self.live_action.toggled.connect(self._toggle_live)
+        m.addAction(self.live_action)
+        running = self.live is not None
+        paused = running and self.cfg.live_paused_until > time.time()
+        self.pause_action = m.addAction("Resume live checking" if paused else "Pause for 1 hour", self._pause_live)
+        self.pause_action.setEnabled(running)
+        self.exclude_action = m.addAction("Don't check in this app", self._exclude_last_app)
+        self.exclude_action.setEnabled(False)
+        hk = self.cfg.hotkeys.get("live_next")
+        self.next_action = m.addAction(f"Show next suggestion ({shortcut_label(hk)})" if hk else "Show next suggestion",
+                                       self._live_next)
+        self.next_action.setEnabled(running)
+        m.aboutToShow.connect(self._refresh_live_menu)
+
+    def _refresh_live_menu(self):
+        if not IS_WIN or self.live is None:
+            return
+        app = self.live.last_app
+        ok = bool(app) and not self.cfg.live_excluded(app)
+        self.exclude_action.setText(f"Don't check in {app}" if app else "Don't check in this app")
+        self.exclude_action.setEnabled(ok)
 
     def _rebuild_menu(self):
         self.menu = self._build_menu()  # keep a reference; the tray doesn't own it
@@ -161,6 +196,8 @@ class PolishApp:
             dlg = SignInDialog(self.account, self.cfg)
             dlg.setWindowFlag(Qt.WindowStaysOnTopHint)
             if dlg.exec():
+                if self.live is not None:
+                    self.live.resume()
                 hk = self.cfg.hotkeys
                 self.toast(f"Signed in. Select text anywhere and press {shortcut_label(hk['fix'])} (fix) or {shortcut_label(hk['rephrase'])} (rephrase).")
         finally:
@@ -179,8 +216,99 @@ class PolishApp:
     def buy_credits(self):
         webbrowser.open(self.cfg.buy_url)
 
+    # ---- live checking (Windows) -------------------------------------------
+    def _active_hotkeys(self) -> dict:
+        hk = dict(self.cfg.hotkeys)
+        if self.live is None:
+            hk.pop("live_next", None)  # don't hold Ctrl+Alt+N while live checking is off
+        return hk
+
+    def _ensure_live_consent(self) -> bool:
+        if self.cfg.live_consent_at:
+            return True
+        if not ask_live_consent(self.cfg.uses_account):
+            return False
+        self.cfg.live_consent_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        return True
+
+    def _toggle_live(self, on: bool):
+        if on == (self.live is not None and self.cfg.live_enabled):
+            return
+        if on and not self._ensure_live_consent():
+            self.live_action.blockSignals(True)
+            self.live_action.setChecked(False)
+            self.live_action.blockSignals(False)
+            return
+        self.cfg.live_enabled = on
+        if on:
+            self.cfg.live_paused_until = 0
+        config_mod.save(self.cfg)
+        self._sync_live()
+        if on:
+            hk = shortcut_label(self.cfg.hotkeys.get("live_next", ""))
+            self.toast(f"Live checking is on. Hover an underline to see the fix, or press {hk}.")
+
+    def _sync_live(self):
+        """Start or stop the live subsystem to match the settings, and re-register the shortcuts."""
+        want = IS_WIN and self.cfg.live_active
+        if want and self.live is None:
+            self._start_live()
+        elif not want and self.live is not None:
+            self._stop_live()
+        elif self.live is not None:
+            self.live.update_config(self.cfg)
+        if hasattr(self, "hotkeys"):
+            self.hotkeys.start(self._active_hotkeys())
+        QTimer.singleShot(0, self._rebuild_menu)  # not inside the menu's own signal
+
+    def _start_live(self):
+        from .live.service import LiveService
+        self.live = LiveService(
+            self.cfg, self.account,
+            paste=lambda text, hwnd: self.selection.replace_selection(text, hwnd),
+            copy=self.clipboard.set, fix_hotkey_label=shortcut_label(self.cfg.hotkeys.get("fix", "")),
+            focus_restore=self.focus.restore)
+        self.live.status_changed.connect(self._live_status)
+        self.live.toast.connect(self.toast)
+        self.live.start()
+
+    def _stop_live(self):
+        live, self.live = self.live, None
+        live.stop()
+        self.tray.setToolTip(DEFAULT_TOOLTIP)
+
+    def _live_status(self, status):
+        self.tray.setToolTip(status.tooltip()[:127])
+
+    def _pause_live(self):
+        if self.cfg.live_paused_until > time.time():
+            self.cfg.live_paused_until = 0
+        else:
+            self.cfg.live_paused_until = time.time() + 3600
+        config_mod.save(self.cfg)
+        if self.live is not None:
+            self.live.update_config(self.cfg)
+        QTimer.singleShot(0, self._rebuild_menu)
+
+    def _exclude_last_app(self):
+        app = self.live.last_app if self.live else ""
+        if not app or self.cfg.live_excluded(app):
+            return
+        self.cfg.live_excluded_apps = list(self.cfg.live_excluded_apps or []) + [app]
+        config_mod.save(self.cfg)
+        if self.live is not None:
+            self.live.update_config(self.cfg)
+        self.toast(f"Live checking is off in {app}. Settings keep the list.")
+
+    def _live_next(self):
+        if self.live is not None:
+            self.live.next_issue()
+
     # ---- actions -------------------------------------------------------
     def run_mode(self, mode: str):
+        if mode == "live_next":
+            self._live_next()
+            return
         if self.worker and self.worker.isRunning():
             return
         self.popup.hide()
@@ -205,6 +333,8 @@ class PolishApp:
 
     def on_done(self, result, original):
         self.busy.hide()
+        if self.live is not None:
+            self.live.resume()  # a check went through, so credits and sign-in are fine again
         if self.cfg.uses_account:
             self._update_account_info()
         if result.dropped_corrections:
@@ -266,7 +396,10 @@ class PolishApp:
         if saved:
             self.cfg = dlg.apply()
             self.account.set_server_url(self.cfg.server_url)
-            self.hotkeys.start(self.cfg.hotkeys)
+            if self.cfg.live_enabled and not self._ensure_live_consent():
+                self.cfg.live_enabled = False
+            config_mod.save(self.cfg)
+            self._sync_live()  # also re-registers the shortcuts
             self.toast("Settings saved.")
         self._rebuild_menu()  # sign-in state may have changed even on Cancel
         if saved and self.cfg.uses_account and not self.account.signed_in:
@@ -279,6 +412,8 @@ class PolishApp:
 
     def quit(self):
         self.hotkeys.stop()
+        if self.live is not None:
+            self._stop_live()
         self.qapp.quit()
 
 

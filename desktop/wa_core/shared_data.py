@@ -39,3 +39,8 @@ def service() -> dict:
 def service_enabled() -> bool:
     """False until the operator launches the Polish service; the apps then default to own-key mode."""
     return bool(service().get("enabled"))
+
+
+def live() -> dict:
+    """Live checking: limits, the proofreader prompt, block template, schema, timeout."""
+    return load()["live"]

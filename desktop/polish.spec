@@ -17,7 +17,11 @@ a = Analysis(
                    "pynput.keyboard._darwin", "pynput.mouse._darwin",
                    "pynput.keyboard._xorg", "pynput.mouse._xorg",
                    # keyring picks its backend at runtime, so PyInstaller can't see these imports.
-                   "keyring.backends.Windows", "keyring.backends.macOS", "keyring.backends.SecretService"],
+                   "keyring.backends.Windows", "keyring.backends.macOS", "keyring.backends.SecretService"]
+                  # Live checking (Windows): comtypes and the UI Automation wrapper generated before the build
+                  # (python -c "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')").
+                  + (["comtypes", "comtypes.stream", "comtypes.client", "comtypes.gen.UIAutomationClient",
+                      "comtypes.gen._944DE083_8FB8_45CF_BCB7_C477ACB2F897_0_1_0"] if IS_WIN else []),
     # Qt modules Polish never uses; keeps the download smaller.
     excludes=["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml", "PySide6.QtQuick",
               "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtCharts", "PySide6.QtDataVisualization",

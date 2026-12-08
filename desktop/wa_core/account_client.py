@@ -261,3 +261,24 @@ class AccountClient:
             self.last_usage = {"balance_credits": usage["balance_credits"],
                                "approx_checks_left": usage.get("approx_checks_left")}
         return parse_response(json.dumps(data["result"]), text)
+
+    def live_check(self, blocks: list[dict], cfg: Config) -> list[dict]:
+        """POST /v1/check -> the valid issues. Same sign-in refresh and error mapping as analyze (402 is NoCredits)."""
+        from .live import parse_live_response
+
+        body = {
+            "blocks": [{"id": int(b["id"]), "text": b["text"]} for b in blocks],
+            "explanation_language": cfg.explanation_language if cfg.explanation_language in ("auto", "en", "he") else "auto",
+            "style": bool(cfg.live_style),
+        }
+        timeout = shared_data.live()["timeout_seconds"] + 10  # the service waits up to the model's timeout
+        data = self._authed("POST", "/v1/check", body, timeout=timeout)
+        result = data.get("result")
+        if not isinstance(result, dict):
+            raise BadResponse()
+        usage = data.get("usage") or {}
+        if isinstance(usage, dict) and usage.get("balance_credits") is not None:
+            prev = self.last_usage or {}
+            self.last_usage = {"balance_credits": usage["balance_credits"],
+                               "approx_checks_left": prev.get("approx_checks_left")}
+        return parse_live_response(result)

@@ -22,7 +22,17 @@ def _default_hotkeys() -> dict:
         "fix": "<ctrl>+<alt>+g",
         "fix_instant": "<ctrl>+<alt>+<shift>+g",
         "rephrase": "<ctrl>+<alt>+r",
+        "live_next": "<ctrl>+<alt>+n",
     }
+
+
+# Apps where live checking never reads text. Browsers are covered by the Chrome extension; the rest are
+# spreadsheets, terminals, code editors, password managers and Windows credential prompts.
+DEFAULT_LIVE_EXCLUDED_APPS = (
+    "chrome.exe msedge.exe firefox.exe brave.exe opera.exe vivaldi.exe EXCEL.EXE WindowsTerminal.exe cmd.exe "
+    "powershell.exe pwsh.exe Code.exe devenv.exe 1Password.exe KeePass.exe KeePassXC.exe Bitwarden.exe "
+    "LastPass.exe Dashlane.exe consent.exe CredentialUIBroker.exe"
+).split()
 
 
 AUTH_MODES = ("account", "api_key")
@@ -49,10 +59,25 @@ class Config:
     explanation_language: str = "auto"
     max_chars: int = field(default_factory=lambda: shared_data.limits()["max_chars"])
     refusal_fallback: bool = True
+    # Live checking (Windows): underline mistakes while you type. Off until the person turns it on and agrees.
+    live_enabled: bool = False
+    live_consent_at: str = ""       # ISO time of the one-time consent
+    live_style: bool = True         # also flag wordy or unclear phrasing (blue)
+    live_paused_until: float = 0    # epoch seconds, set by "Pause for 1 hour"
+    live_excluded_apps: list = field(default_factory=lambda: list(DEFAULT_LIVE_EXCLUDED_APPS))
 
     @property
     def active_model(self) -> str:
         return self.fast_model if self.use_fast_model else self.model
+
+    @property
+    def live_active(self) -> bool:
+        """Live checking is turned on and the person agreed to it (a pause is checked separately)."""
+        return bool(self.live_enabled and self.live_consent_at)
+
+    def live_excluded(self, exe: str) -> bool:
+        exe = (exe or "").strip().lower()
+        return any(exe == str(x).strip().lower() for x in self.live_excluded_apps or ())
 
     @property
     def effective_api_key(self) -> str:
