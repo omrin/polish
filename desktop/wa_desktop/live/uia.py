@@ -263,11 +263,32 @@ class UiaTextSource:
         for span in spans:
             try:
                 r = self.range_for(snapshot, span)
-                out.append(geometry.from_uia_doubles(r.GetBoundingRectangles()) if r is not None else [])
+                rects = geometry.from_uia_doubles(r.GetBoundingRectangles()) if r is not None else []
+                if not rects and r is not None and span[1] - span[0] <= 40:
+                    rects = self._rects_by_character(snapshot, span)
+                out.append(rects)
             except Exception as exc:
                 log.debug("rects failed for %s: %s", span, exc)
                 out.append([])
         return out
+
+    def _rects_by_character(self, snapshot: Snapshot, span) -> list:
+        """Some providers return nothing for a multi-character range (seen with right-to-left text);
+        measure each character and join them per line."""
+        boxes = []
+        for i in range(span[0], span[1]):
+            r = self.range_for(snapshot, (i, i + 1))
+            if r is not None:
+                boxes.extend(geometry.from_uia_doubles(r.GetBoundingRectangles()))
+        lines = []
+        for b in sorted(boxes, key=lambda b: (b[1], b[0])):
+            for k, line in enumerate(lines):
+                if b[1] < line[3] and line[1] < b[3]:  # same line
+                    lines[k] = geometry.union([line, b])
+                    break
+            else:
+                lines.append(b)
+        return lines
 
     def bounds(self, h: UiaHandle):
         r = h.el.CurrentBoundingRectangle

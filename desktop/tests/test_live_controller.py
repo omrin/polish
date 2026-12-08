@@ -473,6 +473,7 @@ def test_geometry_dpi_maths():
     assert geometry.to_local((1150, 530, 1250, 560), origin, 1.5) == (100.0, 20.0, 100 / 1.5, 20.0)
     assert geometry.to_local((1010, 510, 1020, 520), origin, 1.0) == (10, 10, 10, 10)
     assert geometry.from_uia_doubles([10.2, 20.0, 30.5, 15.0, 0, 0, 0, 0]) == [(10, 20, 41, 35)]
+    assert geometry.from_uia_doubles([100, 20, -30, 15]) == [(70, 20, 100, 35)]  # RTL run measured backwards
     assert geometry.intersect((0, 0, 10, 10), (5, 5, 20, 20)) == (5, 5, 10, 10)
     assert geometry.intersect((0, 0, 10, 10), (10, 0, 20, 10)) is None
     assert geometry.clip_rects([(0, 0, 10, 10), (50, 50, 60, 60)], (5, 5, 20, 20)) == [(5, 5, 10, 10)]

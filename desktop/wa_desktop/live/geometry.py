@@ -16,6 +16,10 @@ def from_uia_doubles(values) -> list:
     out = []
     for i in range(0, len(vals) - 3, 4):
         x, y, w, h = vals[i:i + 4]
+        if w < 0:  # right-to-left text: some providers (the Win32 EDIT proxy) measure from the run's start
+            x, w = x + w, -w
+        if h < 0:
+            y, h = y + h, -h
         if w > 0 and h > 0:
             out.append(from_xywh(x, y, w, h))
     return out

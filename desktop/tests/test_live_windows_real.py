@@ -168,6 +168,8 @@ def test_utf16_offsets_with_emoji(edit, win, mta, source):
     spans = [(t.index(w), t.index(w) + len(w)) for w in words]
     rects = mta(source.rects, info.handle, snap, spans)
     note("emoji line rects: " + ", ".join(f"{w}={r}" for w, r in zip(words, rects)))
+    raw = mta(lambda: [tuple(source.range_for(snap, sp).GetBoundingRectangles()) for sp in spans])
+    note("emoji line raw UIA rects: " + ", ".join(f"{w}={r}" for w, r in zip(words, raw)))
     for word, (a, b) in zip(words, spans):
         assert mta(source.select, info.handle, snap, (a, b)) == word
         assert win.get_sel(hwnd) == (utf16_offset(t, a), utf16_offset(t, b))
