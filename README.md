@@ -93,6 +93,31 @@ You can change the hotkeys in *Settings*. The tray menu also has **Check clipboa
 How it works: the hotkey simulates **Ctrl+C** to read your selection, sends it to Claude, shows the result,
 and pastes the version you choose with **Ctrl+V**. Your clipboard is put back the way it was afterwards.
 
+### Live checking (Windows)
+
+Turn on **Live checking** in the tray menu or in Settings. It's off until you turn it on, and the first time it
+asks you to agree. While you type in Outlook, Word, Notepad and similar apps, Polish reads the text box you're in
+(through Windows UI Automation), checks only the paragraphs you changed about a second after you pause, and
+underlines mistakes: **red** for spelling, grammar and punctuation, **blue** for clearer wording (you can turn
+the blue ones off in Settings). Hover an underline to see the fix, then click **Accept** or **Dismiss**.
+**Ctrl + Alt + N** opens the next suggestion from the keyboard (Enter accepts, D dismisses, Esc closes).
+
+- It uses the fast model (`claude-haiku-5-5`). The hotkeys keep using the main model.
+- It stays light: nothing is read while you're idle, at most one check is in flight, results are cached per
+  paragraph, and there are at most 10 checks a minute and 800 a day.
+- Never sent: password fields, apps on the exclude list (browsers, which the Chrome extension covers, plus
+  terminals, code editors, Excel and password managers), text boxes over 6,000 characters, anything while
+  you're idle. The tray menu has **Pause for 1 hour** and **Don't check in <app>**.
+- The tray icon's tooltip shows what it's doing, for example `Polish - Live: 2 spelling/grammar, 1 style (OUTLOOK.EXE)`.
+
+Where it works:
+
+- **Works:** Notepad, WordPad, Word, classic Outlook compose, standard Win32 Edit and RichEdit, WPF, WinForms and
+  WinUI text boxes, most Qt apps.
+- **Best effort:** new Teams, new Outlook, Slack and other Electron or WebView2 apps.
+- **Won't work:** Citrix, RDP and VMware windows, apps running as administrator, Java apps without the access
+  bridge, Google Docs. Select the text and press Ctrl+Alt+G there instead.
+
 ## 3. Chrome extension
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the `extension/` folder.
@@ -145,6 +170,7 @@ shared/prompt.json        single source of truth: system prompt, JSON schema, li
 scripts/sync_shared.py    regenerates extension/src/shared.js from shared/prompt.json
 desktop/wa_core/          pure logic: prompt, Claude API call, response validation, word diff, config
 desktop/wa_desktop/       tray app: global hotkeys (pynput), clipboard/selection, Qt popup + settings
+desktop/wa_desktop/live/  Windows live checking: UI Automation reader, controller, overlay and card
 extension/src/            MV3 extension: background worker (API), content script, Shadow-DOM card, options
 ```
 

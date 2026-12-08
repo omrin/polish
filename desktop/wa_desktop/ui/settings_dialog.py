@@ -1,3 +1,4 @@
+import sys
 import webbrowser
 
 from PySide6.QtWidgets import (QMessageBox, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
@@ -30,7 +31,7 @@ def account_status_text(email: str, usage: dict | None, signed_in: bool) -> str:
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, cfg, account_client=None, parent=None):
+    def __init__(self, cfg, account_client=None, parent=None, show_live: bool | None = None):
         super().__init__(parent)
         self.cfg = cfg
         self.client = account_client
@@ -83,11 +84,27 @@ class SettingsDialog(QDialog):
 
         # ---- common rows ----
         self.hk = {}
-        for mode, label in (("fix", "Fix (popup)"), ("fix_instant", "Fix && replace instantly"),
-                            ("rephrase", "Rephrase")):
+        self.show_live = sys.platform.startswith("win") if show_live is None else show_live
+        hotkey_rows = [("fix", "Fix (popup)"), ("fix_instant", "Fix && replace instantly"), ("rephrase", "Rephrase")]
+        if self.show_live:
+            hotkey_rows.append(("live_next", "Next live suggestion"))
+        for mode, label in hotkey_rows:
             self.hk[mode] = QLineEdit(cfg.hotkeys.get(mode, ""))
             form.addRow(f"Hotkey: {label}", self.hk[mode])
         form.addRow("", QLabel("<small>Format: &lt;ctrl&gt;+&lt;alt&gt;+g, &lt;cmd&gt;+&lt;shift&gt;+r …</small>"))
+
+        # ---- live checking (Windows) ----
+        self.live_enabled = QCheckBox("Live checking: underline mistakes while I type")
+        self.live_enabled.setChecked(bool(cfg.live_enabled))
+        self.live_style = QCheckBox("Also suggest clearer wording (blue underlines)")
+        self.live_style.setChecked(bool(cfg.live_style))
+        self.live_enabled.toggled.connect(self.live_style.setEnabled)
+        self.live_style.setEnabled(self.live_enabled.isChecked())
+        form.addRow("Live", self.live_enabled)
+        form.addRow("", self.live_style)
+        if not self.show_live:
+            form.setRowVisible(self.live_enabled, False)
+            form.setRowVisible(self.live_style, False)
 
         self.labels = QLineEdit(", ".join(cfg.labels))
         form.addRow("Rephrasing styles", self.labels)
@@ -208,10 +225,15 @@ class SettingsDialog(QDialog):
         c.api_key = self.api_key.text().strip()
         c.model = self.model.currentText().strip() or c.model
         c.fast_model = self.fast_model.currentText().strip() or c.fast_model
-        c.hotkeys = {m: w.text().strip() for m, w in self.hk.items()}
         c.labels = [s.strip() for s in self.labels.text().split(",") if s.strip()] or c.labels
         c.explanation_language = self.lang.currentData()
         c.max_chars = self.max_chars.value()
         c.refusal_fallback = self.fallback.isChecked()
+        if self.show_live:
+            c.live_enabled = self.live_enabled.isChecked()
+            c.live_style = self.live_style.isChecked()
+        hotkeys = dict(c.hotkeys)
+        hotkeys.update({m: w.text().strip() for m, w in self.hk.items()})
+        c.hotkeys = hotkeys
         config_mod.save(c)
         return c

@@ -58,9 +58,20 @@ jobs:
       - name: Test on Windows (incl. shortcuts with the Hebrew layout)
         working-directory: desktop
         run: python -m pytest -q -rs
+      - name: Generate the UI Automation wrapper for live checking
+        working-directory: desktop
+        run: python -c "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"
       - name: Build app
         working-directory: desktop
         run: pyinstaller --noconfirm polish.spec
+      - name: Check UI Automation works in the built app
+        shell: pwsh
+        run: |
+          # Polish.exe is a windowed app (no console), so the self-test writes its result to a file.
+          $out = Join-Path $env:RUNNER_TEMP "uia-selftest.txt"
+          $p = Start-Process -FilePath "desktop\dist\Polish\Polish.exe" -ArgumentList "--uia-selftest", "`"$out`"" -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out } else { Write-Host "no self-test output" }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $out) -or -not (Select-String -Path $out -Pattern '^OK ' -Quiet)) { exit 1 }
       - name: Install NSIS
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }

@@ -73,3 +73,36 @@ def analyze(text: str, mode: str, cfg: Config, client: anthropic.Anthropic | Non
     if raw is None:
         raise BadResponse()
     return parse_response(raw, original_text=text)
+
+
+def live_check(blocks: list[dict], cfg: Config, client: anthropic.Anthropic | None = None) -> list[dict]:
+    """One live check with the user's own key: the fast model, 15 s timeout, no retries
+    (the next typing pause tries again). Returns the valid issues."""
+    from .live import build_live_request, parse_live_response
+
+    key = cfg.effective_api_key
+    if not key:
+        raise NoApiKey()
+    if client is None:
+        client = anthropic.Anthropic(api_key=key, timeout=shared_data.live()["timeout_seconds"], max_retries=0)
+    req = build_live_request(blocks, cfg)
+    try:
+        resp = client.messages.create(**req)
+    except anthropic.AuthenticationError as exc:
+        raise ApiAuth() from exc
+    except anthropic.PermissionDeniedError as exc:
+        raise ApiAuth("This API key isn't allowed to use that model.") from exc
+    except anthropic.RateLimitError as exc:
+        raise ApiRateLimit() from exc
+    except anthropic.APIStatusError as exc:
+        msg = getattr(exc, "message", "") or str(exc)
+        raise ApiNetwork(f"API error {exc.status_code}: {msg}") from exc
+    except (anthropic.APIConnectionError, anthropic.APITimeoutError) as exc:
+        raise ApiNetwork() from exc
+    if resp.stop_reason == "refusal":
+        log.info("live check declined by the model")
+        return []
+    raw = next((b.text for b in resp.content if getattr(b, "type", None) == "text"), None)
+    if raw is None:
+        return []
+    return parse_live_response(raw)
