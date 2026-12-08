@@ -40,6 +40,6 @@ coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, name="Polish", upx=False)
 if IS_MAC:
     app = BUNDLE(
         coll, name="Polish.app", icon="assets/icon.png", bundle_identifier="io.github.omrin.polish",
-        info_plist={"LSUIElement": True, "CFBundleShortVersionString": "1.0.0",
+        info_plist={"LSUIElement": True, "CFBundleShortVersionString": "1.1.0",
                     "NSHumanReadableCopyright": "Apache License 2.0"},
     )

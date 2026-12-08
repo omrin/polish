@@ -139,6 +139,8 @@ jobs:
           body: |
             **Polish: Make it shine.** Fix grammar & spelling and get better phrasings anywhere you type.
 
+            **New in 1.1:** live checking. Turn it on and Polish underlines mistakes as you type (red: spelling and grammar, blue: clearer wording); point at an underline to accept the fix. Works in Chrome and in Windows apps such as Outlook, Word and Notepad. Keyboard shortcuts now work with any keyboard layout, Hebrew included.
+
             | Download | For |
             |---|---|
             | **Polish-Setup.exe** | Windows 10/11. Works in every app. |
