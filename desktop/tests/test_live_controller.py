@@ -180,6 +180,23 @@ def test_hide_on_text_change_then_redraw_with_carry_over():
     assert h.el.text[item.start:item.end] == "wnat"
 
 
+def test_carry_over_across_several_edits_before_a_redraw():
+    h = H("Start here please.")
+    h.run(0.6, typing=True)
+    h.type_text("Start here please.\nI wnat to go home today.")
+    h.run(2)
+    base = "Start here please.\n"
+    for prefix in ("O", "Oh", "Oh,", "Oh, "):  # typed before the issue, one snapshot each, no pause
+        h.el.text = base + prefix + "I wnat to go home today."
+        h.sys.type()
+        h.run(0.2, typing=True)
+    h.run(0.8, typing=True)
+    assert len(h.checker.calls) == 1  # redrawn from the carried-over issue, before any new check
+    assert h.ev.shown is not None
+    item = h.ev.shown.items[0]
+    assert h.el.text[item.start:item.end] == "wnat"
+
+
 def test_hide_on_focus_change():
     h = H("Start here please.")
     h.run(0.6, typing=True)

@@ -346,8 +346,8 @@ class LiveController:
             return
         if snap.text != self.snap.text:
             self._hide()
-            old_text = self.snap.text
-            self.carried = core.carry_over(old_text, self.current, snap.text)
+            # Issues positioned in the previous text, shifted into the new one (dropped where the edit touched).
+            self.carried = core.carry_over(self.snap.text, self.carried, snap.text)
             self._set_snapshot(snap, baseline=baseline)
             self.last_change = now
             self.needs_redraw = True
@@ -411,6 +411,7 @@ class LiveController:
         if t is None or self.snap is None:
             return
         self.current = self._compose()
+        self.carried = [dict(i) for i in self.current]
         issues = self.current
         if not issues:
             self._hide()
@@ -544,7 +545,10 @@ class LiveController:
             self.dirty.discard(b["text"])
         # A result for text that has changed since is kept in the cache but not drawn.
         if self.target is not None and key == self.target.key and self.snap is not None and sent_text == self.snap.text:
-            self._render()
+            if self.target.hwnd and self.target.hwnd != self.fg_hwnd:
+                self.needs_redraw = True  # drawn when its window is in front again
+            else:
+                self._render()
         elif self._status and self._status.kind == "checking":
             self._ok_status()
 
@@ -560,6 +564,7 @@ class LiveController:
             return
         self.display.items = [i for i in self.display.items if i.ignore_key != item.ignore_key]
         self.current = [i for i in self.current if f"{i['type']}|{i['original']}|{i['replacement']}" != item.ignore_key]
+        self.carried = [dict(i) for i in self.current]
         if self.display.items and self.shown:
             self.events.show(self.display)
         else:
