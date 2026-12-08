@@ -1,6 +1,6 @@
 import webbrowser
 
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+from PySide6.QtWidgets import (QMessageBox, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton,
                                QSpinBox, QVBoxLayout)
 
@@ -114,11 +114,14 @@ class SettingsDialog(QDialog):
         form.addRow(self.note)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.accept)
+        buttons.accepted.connect(self._validate_and_accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
-        (self.mode_api_key if cfg.auth_mode == "api_key" else self.mode_account).setChecked(True)
+        (self.mode_api_key if not cfg.uses_account else self.mode_account).setChecked(True)
+        if not cfg.account_available:
+            # The Polish service isn't launched yet: own-key mode only.
+            self.mode_account.parentWidget().hide()
         self.mode_account.toggled.connect(self._mode_changed)
         self._mode_changed()
         self._refresh_account()
@@ -175,6 +178,28 @@ class SettingsDialog(QDialog):
     def _signed_out(self, _):
         self.signout_btn.setEnabled(True)
         self._refresh_account()
+
+    def _validate_and_accept(self):
+        """Refuse to save a shortcut Polish can't use, instead of silently losing it."""
+        from ..keys import parse_combo
+        problems = []
+        seen = {}
+        for mode, w in self.hk.items():
+            text = w.text().strip()
+            if not text:
+                continue
+            try:
+                combo = parse_combo(text)
+            except ValueError as exc:
+                problems.append(str(exc))
+                continue
+            if combo in seen:
+                problems.append(f"{text} is used twice.")
+            seen[combo] = mode
+        if problems:
+            QMessageBox.warning(self, "Polish - shortcuts", "\n".join(problems))
+            return
+        self.accept()
 
     def apply(self):
         c = self.cfg

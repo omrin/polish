@@ -18,11 +18,24 @@ class PyperclipClipboard:
 
 
 class PynputKeyboard:
+    """Sends Ctrl+C / Ctrl+V (Cmd on macOS) by physical key code.
+
+    Sending the *characters* "c"/"v" fails when the active layout has no Latin letters (e.g. Hebrew):
+    pynput then types the character as text instead of pressing the C key, so the shortcut never fires.
+    """
+
     def __init__(self):
-        from pynput.keyboard import Controller, Key
+        from pynput.keyboard import Controller, Key, KeyCode
+        from .keys import mac_keycode, win_vk
         self._kb = Controller()
         self._Key = Key
         self._mod = Key.cmd if IS_MAC else Key.ctrl
+        if IS_WIN:
+            self._keys = {ch: KeyCode.from_vk(win_vk(ch)) for ch in "cv"}
+        elif IS_MAC:
+            self._keys = {ch: KeyCode.from_vk(mac_keycode(ch)) for ch in "cv"}
+        else:
+            self._keys = {ch: ch for ch in "cv"}
 
     def release_modifiers(self) -> None:
         K = self._Key
@@ -34,9 +47,10 @@ class PynputKeyboard:
                 pass
 
     def _combo(self, char: str) -> None:
+        key = self._keys[char]
         with self._kb.pressed(self._mod):
-            self._kb.press(char)
-            self._kb.release(char)
+            self._kb.press(key)
+            self._kb.release(key)
 
     def copy(self) -> None:
         self._combo("c")

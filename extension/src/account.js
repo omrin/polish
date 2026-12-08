@@ -5,7 +5,7 @@
   const API = globalThis.WA_API;
 
   const DEFAULT_ACCOUNT = {
-    authMode: "account", // "account" | "api_key"
+    authMode: S.service.enabled ? "account" : "api_key", // "account" | "api_key"; own key until the service launches
     serverBaseUrl: S.service.base_url,
     refreshToken: "",
     accessToken: "",
@@ -180,6 +180,19 @@
     return { email: j.user && j.user.email, balanceCredits: j.balance_credits, approxChecks: j.approx_checks_left };
   }
 
+  /** Account mode is offered once the service is launched, or when a custom service address is set. */
+  function accountAvailable(settings) {
+    const custom = settings && settings.serverBaseUrl && settings.serverBaseUrl.replace(/\/$/, "") !== S.service.base_url.replace(/\/$/, "");
+    return !!(S.service.enabled || custom);
+  }
+
+  /** Effective mode: people who set an API key before accounts existed keep it; no account mode before launch. */
+  function effectiveMode(stored) {
+    if (!accountAvailable(stored)) return "api_key";
+    if (!("authMode" in stored) && stored.apiKey) return "api_key";
+    return stored.authMode || (S.service.enabled ? "account" : "api_key");
+  }
+
   /** "$4.60 · ≈ 115 checks left" */
   function formatBalance(credits, approx) {
     if (typeof credits !== "number") return "";
@@ -187,6 +200,6 @@
     return typeof approx === "number" ? `$${usd} · ≈ ${approx} checks left` : `$${usd}`;
   }
 
-  globalThis.WA_ACCOUNT = { DEFAULT_ACCOUNT, MESSAGES, pkce, signIn, signOut, ensureAccess, analyzeViaServer, fetchAccount, formatBalance };
+  globalThis.WA_ACCOUNT = { DEFAULT_ACCOUNT, accountAvailable, effectiveMode, MESSAGES, pkce, signIn, signOut, ensureAccess, analyzeViaServer, fetchAccount, formatBalance };
   if (typeof module !== "undefined") module.exports = globalThis.WA_ACCOUNT;
 })();

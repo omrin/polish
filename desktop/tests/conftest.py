@@ -22,3 +22,10 @@ def fixture_json():
 @pytest.fixture(autouse=True)
 def no_env_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def service_launched(monkeypatch):
+    """Most tests describe the launched Polish service; tests of the pre-launch state turn this off."""
+    from wa_core import shared_data
+    monkeypatch.setattr(shared_data, "service_enabled", lambda: True)

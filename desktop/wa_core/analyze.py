@@ -7,7 +7,7 @@ from .schema import AnalysisResult
 
 def analyze(text: str, mode: str, cfg: Config, account_client=None) -> AnalysisResult:
     """mode is "fix" or "rephrase"."""
-    if cfg.auth_mode == "api_key":
+    if not cfg.uses_account:
         return claude_client.analyze(text, mode, cfg)
     if account_client is None:
         raise SignedOut()

@@ -37,9 +37,9 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
 async function getSettings() {
   const stored = await chrome.storage.local.get(Object.keys(ALL_DEFAULTS));
-  // People who set up an API key before accounts existed keep using it.
-  if (!("authMode" in stored) && stored.apiKey) stored.authMode = "api_key";
-  return Object.assign({}, ALL_DEFAULTS, stored);
+  const s = Object.assign({}, ALL_DEFAULTS, stored);
+  s.authMode = ACC.effectiveMode(stored);
+  return s;
 }
 
 const asError = (e) => ({ code: e.code || "error", message: e.message, buyUrl: e.buyUrl });

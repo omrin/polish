@@ -55,6 +55,9 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r desktop/requirements.txt -r desktop/requirements-dev.txt
+      - name: Test on Windows (incl. shortcuts with the Hebrew layout)
+        working-directory: desktop
+        run: python -m pytest -q -rs
       - name: Build app
         working-directory: desktop
         run: pyinstaller --noconfirm polish.spec

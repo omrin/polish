@@ -7,8 +7,10 @@ const send = (msg) => chrome.runtime.sendMessage(msg);
 
 async function current() {
   const stored = await chrome.storage.local.get(Object.keys(ALL_DEFAULTS));
-  if (!("authMode" in stored) && stored.apiKey) stored.authMode = "api_key";
-  return Object.assign({}, ALL_DEFAULTS, stored);
+  const s = Object.assign({}, ALL_DEFAULTS, stored);
+  s.authMode = ACC.effectiveMode(stored);
+  s.accountAvailable = ACC.accountAvailable(stored);
+  return s;
 }
 
 function showMode(mode) {
@@ -28,6 +30,7 @@ function showAccount(s) {
 
 async function load() {
   const s = await current();
+  document.querySelector(".modes").hidden = !s.accountAvailable; // own key only until the service launches
   showMode(s.authMode);
   showAccount(s);
   $("apiKey").value = s.apiKey;

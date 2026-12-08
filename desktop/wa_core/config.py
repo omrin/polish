@@ -36,7 +36,7 @@ def _default_server_url() -> str:
 class Config:
     # "account": sign in to the Polish service and pay with credits (default).
     # "api_key": call Anthropic directly with the user's own key (advanced).
-    auth_mode: str = "account"
+    auth_mode: str = field(default_factory=lambda: "account" if shared_data.service_enabled() else "api_key")
     server_url: str = field(default_factory=_default_server_url)
     account_email: str = ""
     device_id: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -60,7 +60,13 @@ class Config:
 
     @property
     def uses_account(self) -> bool:
-        return self.auth_mode != "api_key"
+        return self.auth_mode != "api_key" and self.account_available
+
+    @property
+    def account_available(self) -> bool:
+        """The Polish service is launched, or a custom service address is set (testing / self-hosting)."""
+        custom = (self.server_url or "").rstrip("/") not in ("", _default_server_url())
+        return shared_data.service_enabled() or custom
 
     @property
     def buy_url(self) -> str:

@@ -113,7 +113,7 @@ Open `website/public/terms.html`, `privacy.html` and `refunds.html`.
 
 ## 9. Point the apps at your domain
 
-1. In `shared/prompt.json`, replace `polish.example.com` with `<DOMAIN>` in the `service` section.
+1. In `shared/prompt.json`, in the `service` section, set `"enabled": true` and replace `polish.example.com` with `<DOMAIN>`. Until `enabled` is true, the apps only offer "My own Anthropic API key" mode.
 2. Run `python3 scripts/sync_shared.py`.
 3. Bump the number in `VERSION` (for example to `1.1.0`), then commit and push. A new release is built with apps that sign in to your service.
 

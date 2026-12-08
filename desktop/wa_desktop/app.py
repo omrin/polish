@@ -16,6 +16,7 @@ from wa_core.token_store import TokenStore
 
 from . import background
 from .hotkeys import HotkeyManager
+from .keys import shortcut_label
 from .platform_adapters import IS_MAC, PynputKeyboard, PyperclipClipboard, make_focus
 from .selection import SelectionService
 from .ui.busy_indicator import BusyIndicator
@@ -82,13 +83,13 @@ class PolishApp:
             self.toast("Add your Anthropic API key to get started.")
             self.open_settings()
         else:
-            self.toast(f"Running. Select text anywhere and press {hk['fix']} (fix) or {hk['rephrase']} (rephrase).")
+            self.toast(f"Running. Select text anywhere and press {shortcut_label(hk['fix'])} (fix) or {shortcut_label(hk['rephrase'])} (rephrase).")
             self.refresh_account()
 
     def _build_menu(self) -> QMenu:
         m = QMenu()
         hk = self.cfg.hotkeys
-        info = QAction(f"Hotkeys: {hk['fix']} fix · {hk['rephrase']} rephrase", m); info.setEnabled(False)
+        info = QAction(f"Shortcuts: {shortcut_label(hk['fix'])} fix · {shortcut_label(hk['rephrase'])} rephrase", m); info.setEnabled(False)
         m.addAction(info)
         acct = self.cfg.uses_account
         signed_in = acct and self.account.signed_in
@@ -161,7 +162,7 @@ class PolishApp:
             dlg.setWindowFlag(Qt.WindowStaysOnTopHint)
             if dlg.exec():
                 hk = self.cfg.hotkeys
-                self.toast(f"Signed in. Select text anywhere and press {hk['fix']} (fix) or {hk['rephrase']} (rephrase).")
+                self.toast(f"Signed in. Select text anywhere and press {shortcut_label(hk['fix'])} (fix) or {shortcut_label(hk['rephrase'])} (rephrase).")
         finally:
             self.signin_open = False
             self._rebuild_menu()

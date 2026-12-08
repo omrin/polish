@@ -1,0 +1,23 @@
+# Runs the desktop app's tests on a real Windows machine, including the keyboard-shortcut checks
+# with the Hebrew layout active (tests/test_windows_real.py).
+name: Desktop on Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "shared/**", ".github/workflows/desktop-windows.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r desktop/requirements.txt -r desktop/requirements-dev.txt
+      - name: Test
+        working-directory: desktop
+        run: python -m pytest -v -rs

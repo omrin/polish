@@ -34,3 +34,8 @@ def limits() -> dict:
 def service() -> dict:
     """Polish service URLs (base_url, account_url, buy_url)."""
     return load()["service"]
+
+
+def service_enabled() -> bool:
+    """False until the operator launches the Polish service; the apps then default to own-key mode."""
+    return bool(service().get("enabled"))

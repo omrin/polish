@@ -129,3 +129,21 @@ test("formatBalance", () => {
   assert.equal(ACC.formatBalance(-3, 0), "$0.00 · ≈ 0 checks left");
   assert.equal(ACC.formatBalance(null, null), "");
 });
+
+test("service switch: own key until launch, unless a custom service address is set", () => {
+  const S = globalThis.WA_SHARED;
+  assert.equal(S.service.enabled, false); // shipped default
+  assert.equal(ACC.DEFAULT_ACCOUNT.authMode, "api_key");
+  assert.equal(ACC.effectiveMode({}), "api_key");
+  assert.equal(ACC.effectiveMode({ authMode: "account" }), "api_key");
+  assert.equal(ACC.effectiveMode({ authMode: "account", serverBaseUrl: "http://127.0.0.1:8787" }), "account");
+  assert.equal(ACC.accountAvailable({ serverBaseUrl: S.service.base_url + "/" }), false);
+  S.service.enabled = true;
+  try {
+    assert.equal(ACC.effectiveMode({}), "account");
+    assert.equal(ACC.effectiveMode({ apiKey: "k" }), "api_key"); // existing own-key users keep their key
+    assert.equal(ACC.effectiveMode({ authMode: "api_key" }), "api_key");
+  } finally {
+    S.service.enabled = false;
+  }
+});
