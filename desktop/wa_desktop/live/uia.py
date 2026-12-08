@@ -186,7 +186,8 @@ class UiaTextSource:
             exe=self._exe_name(pid) if pid else "", control_type=control,
             is_password=bool(prop(UIA_IsPasswordPropertyId, False)), read_only=read_only,
             has_text=bool(prop(UIA_IsTextPatternAvailablePropertyId, False)),
-            value_writable=control == EDIT and value_ok and not read_only and not rich, rect=rect)
+            # A plain text box (a multiline Win32 EDIT is reported as a Document): replacing its whole value is safe.
+            value_writable=(control == EDIT or cls == "Edit") and value_ok and not read_only and not rich, rect=rect)
 
     def focused(self):
         try:
